@@ -263,6 +263,14 @@ function firestoreInteger(value) {
   return { integerValue: String(value) };
 }
 
+function firestoreBoolean(value) {
+  return { booleanValue: Boolean(value) };
+}
+
+function firestoreNullableString(value) {
+  return typeof value === "string" && value ? firestoreString(value) : { nullValue: null };
+}
+
 function readString(value) {
   if (typeof value === "string") return value;
   if (value && typeof value === "object" && typeof value.id === "string") return value.id;
@@ -307,6 +315,31 @@ async function findUserByUid(projectId, token, uid, env) {
   if (response.status === 404) throw new Error("The Cloudvalt account for this payment no longer exists.");
   if (!response.ok) throw new Error("Could not find the Cloudvalt account for this payment.");
   return response.json();
+}
+
+async function findUserByMembershipId(projectId, token, membershipId, env) {
+  if (!membershipId || membershipId.length > 256) return null;
+  const response = await fetch(firestoreUrl(projectId, ":runQuery", env), {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: "users" }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: "whopMembershipId" },
+            op: "EQUAL",
+            value: { stringValue: membershipId },
+          },
+        },
+        limit: 2,
+      },
+    }),
+  });
+  if (!response.ok) throw new Error("Could not match the Whop membership to a Cloudvalt account.");
+  const rows = await response.json();
+  const documents = Array.isArray(rows) ? rows.filter((row) => row?.document?.name) : [];
+  return documents.length === 1 ? documents[0].document : null;
 }
 
 async function isDuplicate(projectId, token, eventId, env) {
@@ -365,7 +398,7 @@ async function handleWebhook(request, env) {
     console.log("⏳ PAYMENT CREATED (PENDING):", eventId || "unknown");
     return respond({ pending: true });
   }
-  if (!["payment.succeeded", "membership.activated", "membership.deactivated"].includes(eventType)) {
+  if (!["payment.succeeded", "membership.activated", "membership.deactivated", "membership.updated", "membership.cancel_at_period_end_changed"].includes(eventType)) {
     console.log("ℹ️ OTHER WEBHOOK EVENT:", eventType, eventId || "");
     return respond({ ignored: true });
   }
@@ -388,13 +421,20 @@ async function handleWebhook(request, env) {
 
     const metadata = getEventMetadata(event.data);
     const metadataUid = typeof metadata.firebase_uid === "string" ? metadata.firebase_uid : "";
-    if (!metadataUid || !/^[A-Za-z0-9_-]{1,128}$/.test(metadataUid)) {
-      console.warn("Whop payment event has no trusted Firebase UID; no account plan was changed.", eventId);
-      return respond({ ignored: true, reason: "missing_trusted_firebase_uid" });
+    let user = null;
+    if (metadataUid && /^[A-Za-z0-9_-]{1,128}$/.test(metadataUid)) {
+      user = await findUserByUid(projectId, token, metadataUid, env);
     }
-    const user = await findUserByUid(projectId, token, metadataUid, env);
+    if (!user) {
+      const membershipId = readString(event.data.id) || getMembershipId(event.data);
+      if (membershipId) user = await findUserByMembershipId(projectId, token, membershipId, env);
+    }
+    if (!user) {
+      console.warn("Whop event could not be securely matched to a Cloudvalt account; no account plan was changed.", eventId);
+      return respond({ ignored: true, reason: "missing_trusted_firebase_uid_or_membership_match" });
+    }
     const uid = user.name.split("/").pop();
-    const updateMask = ["plan", "planId", "maxStorageBytes", "updatedAt"];
+    const updateMask = ["updatedAt"];
     let fields;
 
     if (eventType === "membership.deactivated") {
@@ -408,9 +448,34 @@ async function handleWebhook(request, env) {
         planId: firestoreString("100mb"),
         maxStorageBytes: firestoreInteger(100 * 1024 * 1024),
         updatedAt: firestoreString(new Date().toISOString()),
+        whopMembershipStatus: firestoreString("ended"),
+        whopCancelAtPeriodEnd: firestoreBoolean(false),
       };
+      updateMask.push("plan", "planId", "maxStorageBytes", "whopMembershipStatus", "whopCancelAtPeriodEnd");
       updateMask.push("whopMembershipId");
       fields.whopMembershipId = { nullValue: null };
+    } else if (["membership.updated", "membership.cancel_at_period_end_changed"].includes(eventType)) {
+      const membership = event.data.membership && typeof event.data.membership === "object"
+        ? event.data.membership
+        : event.data;
+      fields = { updatedAt: firestoreString(new Date().toISOString()) };
+      if (typeof membership.status === "string" && membership.status) {
+        fields.whopMembershipStatus = firestoreString(membership.status);
+        updateMask.push("whopMembershipStatus");
+      }
+      if (typeof membership.cancel_at_period_end === "boolean") {
+        fields.whopCancelAtPeriodEnd = firestoreBoolean(membership.cancel_at_period_end);
+        updateMask.push("whopCancelAtPeriodEnd");
+      }
+      if (typeof membership.current_period_end === "string") {
+        fields.whopCurrentPeriodEnd = firestoreNullableString(membership.current_period_end);
+        updateMask.push("whopCurrentPeriodEnd");
+      }
+      const membershipId = readString(membership.id);
+      if (membershipId) {
+        fields.whopMembershipId = firestoreString(membershipId);
+        updateMask.push("whopMembershipId");
+      }
     } else {
       const plan = planFromCloudvaltKey(metadata.cloudvalt_plan_id) || planForWhopId(env, getPlanId(event.data));
       if (!plan) throw new Error("The paid Whop plan ID is not mapped to a Cloudvalt storage plan.");
@@ -419,13 +484,23 @@ async function handleWebhook(request, env) {
         planId: firestoreString(plan.key),
         maxStorageBytes: firestoreInteger(plan.bytes),
         updatedAt: firestoreString(new Date().toISOString()),
+        whopMembershipStatus: firestoreString("active"),
       };
+      updateMask.push("plan", "planId", "maxStorageBytes", "whopMembershipStatus");
       const membershipId = eventType === "membership.activated"
         ? readString(event.data.id)
         : getMembershipId(event.data);
       if (membershipId) {
         fields.whopMembershipId = firestoreString(membershipId);
         updateMask.push("whopMembershipId");
+      }
+      if (typeof event.data.cancel_at_period_end === "boolean") {
+        fields.whopCancelAtPeriodEnd = firestoreBoolean(event.data.cancel_at_period_end);
+        updateMask.push("whopCancelAtPeriodEnd");
+      }
+      if (typeof event.data.current_period_end === "string") {
+        fields.whopCurrentPeriodEnd = firestoreNullableString(event.data.current_period_end);
+        updateMask.push("whopCurrentPeriodEnd");
       }
     }
 
