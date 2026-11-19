@@ -50,9 +50,11 @@ import {
   ArrowUpRight,
   AlertTriangle,
   XCircle,
+  Share2,
 } from "lucide-react";
 
 import { AppLogo } from "@/components/app-logo";
+import { ShareLinksDialog } from "@/components/share-links-dialog";
 import { LandingPage } from "@/components/landing-page";
 import { User, getStoredUser, setStoredUser } from "@/lib/auth";
 import { STORAGE_PLANS } from "@/lib/plans";
@@ -173,6 +175,7 @@ export default function CloudvaltApp() {
 
   // Modals state
   const [previewFile, setPreviewFile] = useState<CloudFile | null>(null);
+  const [sharingFile, setSharingFile] = useState<CloudFile | null>(null);
   const [previewObjectUrl, setPreviewObjectUrl] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<CloudFile | null>(null);
   const [newNameInput, setNewNameInput] = useState("");
@@ -2932,6 +2935,14 @@ export default function CloudvaltApp() {
                     <div>Uploaded: {formatDate(previewFile.uploadedAt)}</div>
                   </div>
                   <div className="flex items-center gap-3">
+                    {(previewFile.type === "image" || previewFile.type === "video") && !previewFile.isDeleted && currentUser?.id && (
+                      <button
+                        onClick={() => setSharingFile(previewFile)}
+                        className="border border-zinc-700 hover:bg-zinc-900 text-white text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 transition-colors"
+                      >
+                        <Share2 className="h-3.5 w-3.5" /> Share
+                      </button>
+                    )}
                     <button
                       onClick={() => downloadFile(previewFile)}
                       className="bg-white text-black hover:bg-zinc-200 font-semibold text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 shadow-md shadow-white/5"
@@ -2950,6 +2961,15 @@ export default function CloudvaltApp() {
             </div>
           )}
         </AnimatePresence>
+
+        {sharingFile && currentUser?.id && (
+          <ShareLinksDialog
+            file={sharingFile}
+            userId={currentUser.id}
+            onClose={() => setSharingFile(null)}
+            onNotify={showNotification}
+          />
+        )}
 
         {/* PLAN UPGRADE MODAL */}
         <AnimatePresence>

@@ -57,6 +57,43 @@ export async function saveUserFeedback(
   });
 }
 
+export interface ShareLinkRecord {
+  id: string;
+  userId: string;
+  fileId: string;
+  active: boolean;
+  allowDownload: boolean;
+  createdAt: string;
+  expiresAt: string | null;
+  revokedAt?: string | null;
+}
+
+export async function getUserShareLinks(userId: string): Promise<ShareLinkRecord[]> {
+  const links = await getDocs(query(collection(db, "shareLinks"), where("userId", "==", userId)));
+  return links.docs.map((entry) => entry.data() as ShareLinkRecord);
+}
+
+export async function createUserShareLink(
+  userId: string,
+  fileId: string,
+  expiresInDays: 1 | 7 | 30 | null,
+  allowDownload: boolean
+): Promise<ShareLinkRecord> {
+  const random = crypto.getRandomValues(new Uint8Array(32));
+  const id = btoa(String.fromCharCode(...random)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  const createdAt = new Date().toISOString();
+  const expiresAt = expiresInDays === null
+    ? null
+    : new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000).toISOString();
+  const link: ShareLinkRecord = { id, userId, fileId, active: true, allowDownload, createdAt, expiresAt, revokedAt: null };
+  await setDoc(doc(db, "shareLinks", id), link);
+  return link;
+}
+
+export async function revokeUserShareLink(id: string): Promise<void> {
+  await updateDoc(doc(db, "shareLinks", id), { active: false, revokedAt: new Date().toISOString() });
+}
+
 // Google Auth Provider
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });

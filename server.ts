@@ -33,6 +33,75 @@ type UploadSession = {
 };
 const uploadSessions = new Map<string, UploadSession>();
 
+async function getActiveSharedFile(shareId: string) {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(shareId)) return null;
+  const shareSnap = await adminDb.collection('shareLinks').doc(shareId).get();
+  if (!shareSnap.exists) return null;
+  const share = shareSnap.data()!;
+  if (share.id !== shareId || share.active !== true || typeof share.userId !== 'string' || typeof share.fileId !== 'string') return null;
+  if (share.expiresAt !== null && share.expiresAt !== undefined) {
+    const expiration = Date.parse(share.expiresAt);
+    if (!Number.isFinite(expiration) || expiration <= Date.now()) return null;
+  }
+  if (typeof share.allowDownload !== 'boolean') return null;
+
+  const fileSnap = await adminDb.collection('users').doc(share.userId).collection('files').doc(share.fileId).get();
+  if (!fileSnap.exists) return null;
+  const file = fileSnap.data()!;
+  if (file.userId !== share.userId || file.isDeleted === true || file.storedInB2 !== true) return null;
+  if (file.type !== 'image' && file.type !== 'video') return null;
+  if (typeof file.b2FileName !== 'string' || !file.b2FileName.startsWith(`users/${share.userId}/`)) return null;
+  return { share, file };
+}
+
+app.get('/api/share-links/:shareId', async (req, res) => {
+  try {
+    const result = await getActiveSharedFile(String(req.params.shareId));
+    if (!result) return res.status(404).json({ error: 'This share link is unavailable or has expired.' });
+    const { share, file } = result;
+    return res.json({
+      name: file.name || 'Shared media',
+      type: file.type,
+      mimeType: file.mimeType || (file.type === 'video' ? 'video/mp4' : 'image/jpeg'),
+      size: Number(file.size) || 0,
+      expiresAt: share.expiresAt || null,
+      allowDownload: share.allowDownload === true,
+      mediaUrl: `/api/share-links/${encodeURIComponent(share.id)}/media`,
+    });
+  } catch (error) {
+    console.error('Shared file details could not be loaded:', error);
+    return res.status(503).json({ error: 'This shared file could not be loaded right now.' });
+  }
+});
+
+async function streamSharedMedia(req: express.Request, res: express.Response, headOnly = false) {
+  try {
+    const result = await getActiveSharedFile(String(req.params.shareId));
+    if (!result) return res.status(404).send('This share link is unavailable or has expired.');
+    if (!isB2Configured()) return res.status(503).send('Shared media is not configured.');
+    const isDownload = req.query.download === 'true' && result.share.allowDownload === true;
+    const object = await openFileFromB2(result.file.b2FileName, result.share.userId, req.headers.range);
+    if (!object) return res.status(404).send('Shared media was not found.');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Type', result.file.mimeType || object.contentType || 'application/octet-stream');
+    res.setHeader('Content-Disposition', isDownload ? 'attachment' : 'inline');
+    res.setHeader('Accept-Ranges', object.acceptRanges || 'bytes');
+    if (object.contentLength !== undefined) res.setHeader('Content-Length', String(object.contentLength));
+    if (object.contentRange) res.setHeader('Content-Range', object.contentRange);
+    res.status(object.contentRange ? 206 : 200);
+    if (headOnly) return res.end();
+    object.body.pipe(res);
+  } catch (error) {
+    console.error('Shared media could not be streamed:', error);
+    if (!res.headersSent) res.status(503).send('Shared media could not be loaded right now.');
+    else res.end();
+  }
+}
+
+app.get('/api/share-links/:shareId/media', (req, res) => streamSharedMedia(req, res));
+app.head('/api/share-links/:shareId/media', (req, res) => streamSharedMedia(req, res, true));
+
 // Authentication Middleware with graceful fallback
 const authenticate = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
   const authHeader = req.headers.authorization;

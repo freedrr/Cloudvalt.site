@@ -67,6 +67,57 @@ service cloud.firestore {
         && (!('isFolder' in data) || data.isFolder is bool);
     }
 
+    function isShareableMedia(userId, fileId) {
+      let filePath = /databases/$(database)/documents/users/$(userId)/files/$(fileId);
+      return exists(filePath)
+        && get(filePath).data.userId == userId
+        && get(filePath).data.type in ['image', 'video']
+        && get(filePath).data.storedInB2 == true
+        && (!('isDeleted' in get(filePath).data) || get(filePath).data.isDeleted == false);
+    }
+
+    // Share records contain no storage credentials. Only the owner can list
+    // or revoke them; public access is handled by the share API using a
+    // read-only server credential and a high-entropy link ID.
+    match /shareLinks/{shareId} {
+      allow get: if isSignedIn()
+        && isValidId(shareId)
+        && resource.data.userId == request.auth.uid;
+      allow list: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && shareId.matches('^[A-Za-z0-9_-]{43}$')
+        && incoming().keys().hasAll(['id', 'userId', 'fileId', 'active', 'allowDownload', 'createdAt', 'expiresAt', 'revokedAt'])
+        && incoming().keys().hasOnly(['id', 'userId', 'fileId', 'active', 'allowDownload', 'createdAt', 'expiresAt', 'revokedAt'])
+        && incoming().id == shareId
+        && incoming().userId == request.auth.uid
+        && isValidId(incoming().fileId)
+        && isShareableMedia(request.auth.uid, incoming().fileId)
+        && incoming().active == true
+        && incoming().allowDownload is bool
+        && incoming().createdAt is string
+        && incoming().createdAt.size() <= 40
+        && (incoming().expiresAt == null || (incoming().expiresAt is string && incoming().expiresAt.size() <= 40))
+        && incoming().revokedAt == null;
+
+      allow update: if isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && resource.data.active == true
+        && incoming().userId == resource.data.userId
+        && incoming().id == resource.data.id
+        && incoming().fileId == resource.data.fileId
+        && incoming().createdAt == resource.data.createdAt
+        && incoming().expiresAt == resource.data.expiresAt
+        && incoming().allowDownload == resource.data.allowDownload
+        && incoming().active == false
+        && incoming().revokedAt is string
+        && incoming().revokedAt.size() <= 40
+        && incoming().diff(resource.data).affectedKeys().hasOnly(['active', 'revokedAt']);
+
+      allow delete: if false;
+    }
+
     // Users Collection: Private, isolated, each user can only read/write their own document
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
