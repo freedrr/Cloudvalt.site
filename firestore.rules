@@ -67,15 +67,6 @@ service cloud.firestore {
         && (!('isFolder' in data) || data.isFolder is bool);
     }
 
-    function isShareableMedia(userId, fileId) {
-      let filePath = /databases/$(database)/documents/users/$(userId)/files/$(fileId);
-      return exists(filePath)
-        && get(filePath).data.userId == userId
-        && get(filePath).data.type in ['image', 'video']
-        && get(filePath).data.storedInB2 == true
-        && (!('isDeleted' in get(filePath).data) || get(filePath).data.isDeleted == false);
-    }
-
     // Share records contain no storage credentials. Only the owner can list
     // or revoke them; public access is handled by the share API using a
     // read-only server credential and a high-entropy link ID.
@@ -93,7 +84,6 @@ service cloud.firestore {
         && incoming().id == shareId
         && incoming().userId == request.auth.uid
         && isValidId(incoming().fileId)
-        && isShareableMedia(request.auth.uid, incoming().fileId)
         && incoming().active == true
         && incoming().allowDownload is bool
         && incoming().createdAt is string
