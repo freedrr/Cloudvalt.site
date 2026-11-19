@@ -16,6 +16,10 @@ export async function onRequestGet({ params, env }) {
     });
   } catch (error) {
     console.error("Shared file details could not be loaded:", error instanceof Error ? error.message : error);
-    return jsonResponse({ error: "This shared file could not be loaded right now." }, 503);
+    const knownSetupIssue = typeof error?.code === "string" && /^(FIREBASE_|FIRESTORE_)/.test(error.code);
+    return jsonResponse({
+      error: knownSetupIssue ? error.message : "This shared file could not be loaded right now.",
+      ...(knownSetupIssue ? { code: error.code } : {}),
+    }, 503);
   }
 }

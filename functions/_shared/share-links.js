@@ -3,6 +3,12 @@ const textEncoder = new TextEncoder();
 let cachedAccessToken = "";
 let cachedAccessTokenExpiresAt = 0;
 
+function shareSetupError(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+}
+
 export function jsonResponse(value, status = 200, headers = {}) {
   return new Response(JSON.stringify(value), {
     status,
@@ -26,15 +32,19 @@ function decodePrivateKey(pem) {
 
 async function getFirestoreAccessToken(env) {
   if (cachedAccessToken && cachedAccessTokenExpiresAt > Date.now() + 60_000) return cachedAccessToken;
-  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) throw new Error("Share preview is not configured.");
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    throw shareSetupError("FIREBASE_SECRET_MISSING", "Add FIREBASE_SERVICE_ACCOUNT_JSON as a secret to the Cloudvalt.site Pages project, then redeploy.");
+  }
 
   let serviceAccount;
   try {
     serviceAccount = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON);
   } catch {
-    throw new Error("Share preview credentials are invalid.");
+    throw shareSetupError("FIREBASE_SECRET_INVALID", "The Cloudvalt.site Firebase service-account secret is not valid JSON.");
   }
-  if (!serviceAccount.client_email || !serviceAccount.private_key) throw new Error("Share preview credentials are incomplete.");
+  if (!serviceAccount.client_email || !serviceAccount.private_key) {
+    throw shareSetupError("FIREBASE_SECRET_INCOMPLETE", "The Firebase service-account JSON must include client_email and private_key.");
+  }
 
   const now = Math.floor(Date.now() / 1000);
   const claims = {
@@ -45,7 +55,12 @@ async function getFirestoreAccessToken(env) {
     exp: now + 3600,
   };
   const unsigned = `${base64Url(JSON.stringify({ alg: "RS256", typ: "JWT" }))}.${base64Url(JSON.stringify(claims))}`;
-  const key = await decodePrivateKey(serviceAccount.private_key);
+  let key;
+  try {
+    key = await decodePrivateKey(serviceAccount.private_key);
+  } catch {
+    throw shareSetupError("FIREBASE_PRIVATE_KEY_INVALID", "The Firebase service-account private key could not be read. Re-add the full downloaded JSON file as the Pages secret.");
+  }
   const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, textEncoder.encode(unsigned));
   const assertion = `${unsigned}.${base64Url(new Uint8Array(signature))}`;
   const response = await fetch("https://oauth2.googleapis.com/token", {
@@ -53,7 +68,10 @@ async function getFirestoreAccessToken(env) {
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }),
   });
-  if (!response.ok) throw new Error("Could not authorize the share preview.");
+  if (!response.ok) {
+    console.error("Firebase service-account authorization was rejected:", response.status, await response.text());
+    throw shareSetupError("FIREBASE_CREDENTIAL_REJECTED", "Google rejected the Firebase service-account key. Confirm the full JSON key was added to the Cloudvalt.site Pages project.");
+  }
   const tokenData = await response.json();
   cachedAccessToken = tokenData.access_token;
   cachedAccessTokenExpiresAt = Date.now() + Number(tokenData.expires_in || 3600) * 1000;
@@ -85,7 +103,10 @@ export async function getFirestoreDocument(env, path) {
   if (response.status === 404) return null;
   if (!response.ok) {
     console.error("Share metadata lookup failed:", response.status, await response.text());
-    throw new Error("Could not load this shared file.");
+    if (response.status === 403) {
+      throw shareSetupError("FIRESTORE_PERMISSION_DENIED", "Grant the Cloudvalt.site service account the Cloud Datastore Viewer role in Firebase project strange-bird-467010-q9.");
+    }
+    throw shareSetupError("FIRESTORE_READ_FAILED", `Firestore could not read share data (HTTP ${response.status}). Check the Firebase project and database settings.`);
   }
   const document = await response.json();
   return { id: document.name?.split("/").pop(), ...readFirestoreFields(document.fields) };
