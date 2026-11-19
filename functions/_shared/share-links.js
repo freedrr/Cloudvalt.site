@@ -130,7 +130,7 @@ export async function getActiveSharedFile(env, shareId) {
   return { share, file };
 }
 
-export async function makeSharedReadUrl(env, file, range, allowDownload, download) {
+export async function makeSharedReadUrl(env, file) {
   const [{ S3Client, GetObjectCommand }, { getSignedUrl }] = await Promise.all([
     import("@aws-sdk/client-s3"),
     import("@aws-sdk/s3-request-presigner"),
@@ -146,10 +146,10 @@ export async function makeSharedReadUrl(env, file, range, allowDownload, downloa
     const command = new GetObjectCommand({
       Bucket: env.B2_BUCKET_NAME,
       Key: file.b2FileName,
-      ...(range ? { Range: range } : {}),
-      ...(download && allowDownload ? { ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(file.name || "download")}` } : {}),
     });
-    return await getSignedUrl(client, command, { expiresIn: 300, signableHeaders: range ? new Set(["range"]) : new Set() });
+    // Keep Range out of the signature. The proxy forwards the caller's Range
+    // header to B2, while the presigned request signs only the host as usual.
+    return await getSignedUrl(client, command, { expiresIn: 300 });
   } finally {
     client.destroy();
   }

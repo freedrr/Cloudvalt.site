@@ -10,21 +10,30 @@ async function deliver({ request, params, env }, headOnly) {
 
     const range = request.headers.get("range");
     const download = new URL(request.url).searchParams.get("download") === "true";
-    const signedUrl = await makeSharedReadUrl(env, result.file, range, result.share.allowDownload, download);
+    const signedUrl = await makeSharedReadUrl(env, result.file);
     const upstream = await fetch(signedUrl, {
       method: headOnly ? "HEAD" : "GET",
       ...(range ? { headers: { Range: range } } : {}),
     });
     if (!upstream.ok && upstream.status !== 206) {
+      const body = await upstream.text();
+      const code = body.match(/<Code>([^<]+)<\/Code>/i)?.[1] || "unknown";
+      const message = body.match(/<Message>([^<]+)<\/Message>/i)?.[1] || "B2 rejected the object request.";
+      console.error("Shared B2 media request rejected:", { status: upstream.status, code, message });
       const headers = new Headers({ "cache-control": "no-store", "x-content-type-options": "nosniff" });
-      return new Response(upstream.status === 404 ? "Shared media was not found." : "Shared media could not be loaded.", { status: upstream.status, headers });
+      return new Response(upstream.status === 404 ? "Shared media was not found." : `Cloud storage rejected the media request (${upstream.status}, ${code}).`, { status: upstream.status, headers });
     }
+
+    const safeFileName = encodeURIComponent(result.file.name || "download")
+      .replace(/[!'()*]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
 
     const headers = new Headers({
       "cache-control": "private, no-store",
       "x-content-type-options": "nosniff",
       "content-type": result.file.mimeType || (result.file.type === "video" ? "video/mp4" : "application/octet-stream"),
-      "content-disposition": download && result.share.allowDownload === true ? "attachment" : "inline",
+      "content-disposition": download && result.share.allowDownload === true
+        ? `attachment; filename*=UTF-8''${safeFileName}`
+        : "inline",
     });
     for (const name of ["content-length", "content-range", "accept-ranges", "etag", "last-modified"]) {
       const value = upstream.headers.get(name);
