@@ -473,9 +473,9 @@ export function LandingPage({
             transition={{ duration: 0.5, delay: 0.1 }}
             className="text-4xl sm:text-6xl font-black tracking-tight text-white leading-[1.08]"
           >
-            Photo and Video Cloud Storage,{" "}
+            Secure Online Storage for{" "}
             <span className="bg-gradient-to-r from-white via-zinc-200 to-zinc-400 bg-clip-text text-transparent underline decoration-zinc-700 underline-offset-8">
-              for Your Creative Library
+              Your Photos and Videos
             </span>
           </motion.h1>
 
