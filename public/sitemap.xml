@@ -1,21 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://cloudvalt.site/welcome</loc>
+    <loc>https://cloudvalt.site/</loc>
+    <lastmod>2026-12-15</lastmod>
   </url>
   <url>
-    <loc>https://cloudvalt.site/signup</loc>
+    <loc>https://cloudvalt.site/guides/organize-photo-video-library/</loc>
+    <lastmod>2026-12-15</lastmod>
   </url>
   <url>
-    <loc>https://cloudvalt.site/login</loc>
-  </url>
-  <url>
-    <loc>https://cloudvalt.site/files</loc>
-  </url>
-  <url>
-    <loc>https://cloudvalt.site/upgrade</loc>
-  </url>
-  <url>
-    <loc>https://cloudvalt.site/feedback</loc>
+    <loc>https://cloudvalt.site/guides/share-photos-and-videos/</loc>
+    <lastmod>2026-12-15</lastmod>
   </url>
 </urlset>

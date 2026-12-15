@@ -400,6 +400,7 @@ export function LandingPage({
           <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-zinc-400">
             <a href="#about" className="hover:text-white transition-colors">About</a>
             <a href="#faq" className="hover:text-white transition-colors">FAQ</a>
+            <a href="/guides/organize-photo-video-library/" className="hover:text-white transition-colors">Guides</a>
             <a href="#pricing" className="hover:text-white transition-colors flex items-center gap-1.5">
               <span>Plans</span>
               <span className="px-2 py-0.5 text-[10px] rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">
@@ -460,7 +461,7 @@ export function LandingPage({
             className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-900 border border-zinc-800 text-xs font-semibold text-zinc-300 mb-6"
           >
             <span className="flex h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>Lossless Photos & 4K Videos</span>
+            <span>Photo & Video Cloud Storage</span>
             <span className="text-zinc-600">·</span>
             <span className="text-emerald-400 font-mono">100 MB Free Test Mode</span>
           </motion.div>
@@ -472,9 +473,9 @@ export function LandingPage({
             transition={{ duration: 0.5, delay: 0.1 }}
             className="text-4xl sm:text-6xl font-black tracking-tight text-white leading-[1.08]"
           >
-            Your Photos & 4K Videos,{" "}
+            Photo and Video Cloud Storage,{" "}
             <span className="bg-gradient-to-r from-white via-zinc-200 to-zinc-400 bg-clip-text text-transparent underline decoration-zinc-700 underline-offset-8">
-              Safely in the Vault
+              for Your Creative Library
             </span>
           </motion.h1>
 
@@ -485,7 +486,7 @@ export function LandingPage({
             transition={{ duration: 0.5, delay: 0.18 }}
             className="mt-6 text-base sm:text-lg text-zinc-400 max-w-2xl mx-auto leading-relaxed"
           >
-            Zero compression. Preserve camera RAW photos and stream 4K video clips seamlessly. Start in <strong className="text-white">100 MB Free Test Mode</strong> to verify upload speeds, then expand up to 1 TB.
+            Store photo and video originals online. Preview supported media, organize projects in folders, and share files with links you can revoke. Start with <strong className="text-white">100 MB free</strong> and choose more space as your library grows.
           </motion.p>
 
           {/* Anti-spam notice */}
@@ -544,7 +545,7 @@ export function LandingPage({
               A calmer home for your creative work.
             </h2>
             <p className="mt-4 max-w-2xl text-sm leading-7 text-zinc-400 sm:text-base">
-              Cloudvalt is a cloud vault for photographers, videographers, and anyone with a growing collection of important files. Upload your originals, organize them into folders, preview supported media, and keep an eye on how much storage you have used.
+              Cloudvalt is an online photo and video library for photographers, videographers, and creators with a growing collection of work. Upload original files, organize projects into folders, preview supported media, track storage use, and share individual files with revocable links.
             </p>
             <p className="mt-3 max-w-2xl text-sm leading-7 text-zinc-400 sm:text-base">
               Start with a free 100 MB test account to try the upload and library experience. When you need more room, choose a larger storage plan from your account.
@@ -786,6 +787,10 @@ export function LandingPage({
             <span className="font-semibold text-zinc-300">Cloudvalt</span>
             <span>· Photos & Videos Cloud Storage</span>
           </div>
+          <nav aria-label="Cloudvalt guides" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+            <a href="/guides/organize-photo-video-library/" className="hover:text-white transition-colors">Organize photo and video files</a>
+            <a href="/guides/share-photos-and-videos/" className="hover:text-white transition-colors">Share photos and videos</a>
+          </nav>
           <div className="flex items-center gap-4">
             <span>100 MB Test Mode</span>
             <span>50 GB · 250 GB · 1 TB</span>
