@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /api/
 
-Sitemap: https://cloudvalt.site/sitemap.xml
+Sitemap: https://cloudvalt-site.pages.dev/sitemap.xml
