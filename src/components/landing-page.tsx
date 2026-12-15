@@ -486,7 +486,7 @@ export function LandingPage({
             transition={{ duration: 0.5, delay: 0.18 }}
             className="mt-6 text-base sm:text-lg text-zinc-400 max-w-2xl mx-auto leading-relaxed"
           >
-            Store photo and video originals online. Preview supported media, organize projects in folders, and share files with links you can revoke. Start with <strong className="text-white">100 MB free</strong> and choose more space as your library grows.
+            Cloudvalt gives you free online photo storage to get started. Store photos online alongside video originals in one organized library, with previews for supported media, project folders, storage tracking, and revocable share links. Start with <strong className="text-white">100 MB free</strong> and choose more space as your library grows.
           </motion.p>
 
           {/* Anti-spam notice */}
@@ -545,7 +545,7 @@ export function LandingPage({
               A calmer home for your creative work.
             </h2>
             <p className="mt-4 max-w-2xl text-sm leading-7 text-zinc-400 sm:text-base">
-              Cloudvalt is an online photo and video library for photographers, videographers, and creators with a growing collection of work. Upload original files, organize projects into folders, preview supported media, track storage use, and share individual files with revocable links.
+              Cloudvalt is cloud storage for photos and videos, built for photographers, videographers, and creators with a growing collection of work. Store photos online alongside original video files, organize projects into folders, preview supported media, track storage use, and share individual files with revocable links.
             </p>
             <p className="mt-3 max-w-2xl text-sm leading-7 text-zinc-400 sm:text-base">
               Start with a free 100 MB test account to try the upload and library experience. When you need more room, choose a larger storage plan from your account.
@@ -789,6 +789,7 @@ export function LandingPage({
           </div>
           <nav aria-label="Cloudvalt guides" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
             <a href="/guides/organize-photo-video-library/" className="hover:text-white transition-colors">Organize photo and video files</a>
+            <a href="/guides/online-video-storage/" className="hover:text-white transition-colors">Online video storage guide</a>
             <a href="/guides/share-photos-and-videos/" className="hover:text-white transition-colors">Share photos and videos</a>
           </nav>
           <div className="flex items-center gap-4">
